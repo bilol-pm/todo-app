@@ -13,6 +13,28 @@
     <script src="scripts.js" defer></script>
 </head>
 <body>
+    <!-- Background picture. Its colors come from the theme in styles.css. -->
+    <div class="leaves" aria-hidden="true">
+        <svg class="leaves-left" viewBox="0 0 200 220">
+            <defs>
+                <g id="leaf">
+                    <path class="blade" d="M0 0C-34-30-34-82 0-120C34-82 34-30 0 0Z"/>
+                    <path class="vein" d="M0 0V-104M0-30l-15-14M0-30l15-14M0-56l-14-13M0-56l14-13"/>
+                </g>
+            </defs>
+            <use href="#leaf" class="back" transform="translate(0 230) rotate(25) scale(1.6)"/>
+            <use href="#leaf" class="front" transform="translate(70 240) rotate(5) scale(1.3)"/>
+        </svg>
+        <svg class="leaves-right" viewBox="0 0 200 220">
+            <use href="#leaf" class="back" transform="translate(205 230) rotate(-28) scale(1.7)"/>
+            <use href="#leaf" class="front" transform="translate(130 240) rotate(-6) scale(1.25)"/>
+        </svg>
+        <svg class="leaves-top" viewBox="0 0 150 200">
+            <use href="#leaf" class="front" transform="translate(160 40) rotate(-120) scale(1.1)"/>
+            <use href="#leaf" class="back" transform="translate(165 120) rotate(-80) scale(.9)"/>
+        </svg>
+    </div>
+
     <main>
         <header class="top">
             <h1 data-text="heading">To-do list</h1>

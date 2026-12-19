@@ -7,7 +7,7 @@ A Telegram Mini App for tasks. It shows the most important tasks first and sends
 ## Features
 
 - Add, edit, finish and delete tasks
-- One card per task: red is high priority, yellow is medium, green is low
+- One card per task, with a colored bar for high, medium or low priority
 - Sorted by priority, then by deadline
 - Telegram reminders with a "Mark done" button
 - Each person sees only their own tasks, using their Telegram account
