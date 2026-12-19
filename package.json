@@ -1,0 +1,14 @@
+{
+  "name": "smart-task-scheduler",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "db:local": "wrangler d1 migrations apply smart-task-scheduler --local",
+    "db:remote": "wrangler d1 migrations apply smart-task-scheduler --remote",
+    "deploy": "wrangler deploy",
+    "test": "python -m unittest discover -s tests -v"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

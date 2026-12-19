@@ -2,31 +2,94 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>To-Do App</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Smart Task Scheduler</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..800&display=swap">
     <link rel="stylesheet" href="styles.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="scripts.js" defer></script>
 </head>
 <body>
-    <main class="app">
-        <header class="app-header">
-            <h1>To-Do App</h1>
-            <p class="subtitle">Sorted by priority: 1 is the most important</p>
-        </header>
+    <main>
+        <h1 class="visually-hidden">Smart Task Scheduler</h1>
 
-        <form id="taskForm" class="task-form">
-            <input type="text" id="taskTitle" placeholder="Task title" autocomplete="off" required>
-            <input type="text" id="taskDescription" placeholder="Description (optional)" autocomplete="off">
-            <div class="form-row">
-                <input type="number" id="taskPriority" placeholder="Priority (1, 2, 3...)" min="1" required>
-                <button type="submit">Add task</button>
+        <section id="next" class="next" aria-live="polite">
+            <p id="nextTitle" class="next-title">Loading your tasks</p>
+            <p id="nextInfo" class="next-info"></p>
+            <div id="nextActions" class="next-actions" hidden>
+                <button id="nextDone" type="button" class="button-ink">Mark done</button>
+                <button id="nextEdit" type="button" class="button-quiet">Edit</button>
             </div>
-        </form>
+            <button id="retry" type="button" class="button-ink" hidden>Try again</button>
+        </section>
 
-        <p id="message" class="message" hidden></p>
+        <div id="groups"></div>
 
-        <ul id="taskList" class="task-list"></ul>
+        <details id="doneGroup" class="done-group" hidden>
+            <summary id="doneSummary"></summary>
+            <ul id="doneList" class="tasks"></ul>
+        </details>
     </main>
 
-    <script src="scripts.js"></script>
+    <div id="toast" class="toast" role="status" hidden>
+        <span id="toastText"></span>
+        <button id="toastUndo" type="button">Undo</button>
+    </div>
+
+    <div id="addBar" class="add-bar" hidden>
+        <button id="addButton" type="button" class="button-main">Add task</button>
+    </div>
+
+    <dialog id="sheet" aria-labelledby="sheetTitle">
+        <form id="taskForm" novalidate>
+            <header class="sheet-header">
+                <h2 id="sheetTitle">Add task</h2>
+                <button id="closeSheet" type="button" class="button-quiet">Cancel</button>
+            </header>
+
+            <label for="title">Title</label>
+            <input id="title" type="text" maxlength="200" autocomplete="off" aria-describedby="formError">
+
+            <label for="description">Notes (optional)</label>
+            <textarea id="description" rows="2" maxlength="1000"></textarea>
+
+            <fieldset>
+                <legend>Priority</legend>
+                <div class="priority">
+                    <label class="p1"><input type="radio" name="priority" value="1"><span>High</span></label>
+                    <label class="p2"><input type="radio" name="priority" value="2" checked><span>Medium</span></label>
+                    <label class="p3"><input type="radio" name="priority" value="3"><span>Low</span></label>
+                </div>
+            </fieldset>
+
+            <div class="pair">
+                <div>
+                    <label for="dueDate">Due date (optional)</label>
+                    <input id="dueDate" type="date">
+                </div>
+                <div>
+                    <label for="dueTime">Time</label>
+                    <input id="dueTime" type="time">
+                </div>
+            </div>
+
+            <label for="remind">Reminder in Telegram</label>
+            <select id="remind">
+                <option value="">No reminder</option>
+                <option value="0">When it is due</option>
+                <option value="15">15 minutes before</option>
+                <option value="60">1 hour before</option>
+                <option value="1440">1 day before</option>
+            </select>
+            <p id="remindHint" class="hint">Choose a due date to get a reminder.</p>
+
+            <p id="formError" class="form-error" role="alert"></p>
+
+            <button id="saveButton" type="submit" class="button-main">Add task</button>
+            <button id="deleteButton" type="button" class="button-delete" hidden>Delete task</button>
+        </form>
+    </dialog>
 </body>
 </html>

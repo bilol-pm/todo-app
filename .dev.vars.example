@@ -1,0 +1,7 @@
+# Copy this file to .dev.vars to run the app on your computer.
+# It is only for local work and is never uploaded.
+
+# Lets you open http://localhost:8787 in a normal browser without Telegram.
+DEV_USER_ID=1
+# Any text works locally, unless you want to send real Telegram messages.
+BOT_TOKEN=local-test-token
