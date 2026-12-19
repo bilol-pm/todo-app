@@ -76,11 +76,16 @@ svg {
 }
 
 /* Title and theme switch */
-.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-h1 { font-size: 1.9rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; }
+.top { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+h1 { flex: 1; min-width: 0; font-size: clamp(1.3rem, 8vw, 1.9rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; }
 .theme { display: flex; padding: 3px; background: var(--field); border: 1px solid var(--line); border-radius: 26px; }
 .theme button { width: 44px; display: grid; place-items: center; color: var(--muted); border-radius: 22px; }
 .theme button[aria-pressed="true"] { color: var(--on-button); background: var(--button); }
+
+/* The select covers the short code, so a tap opens the full list of names. */
+.language { position: relative; display: grid; place-items: center; width: 52px; height: 52px; font-weight: 700; background: var(--field); border: 1px solid var(--line); border-radius: 26px; }
+.language select { position: absolute; inset: 0; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.language:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .notice { padding: 56px 16px; text-align: center; color: var(--muted); }
 .notice-title { margin-bottom: 4px; font-size: 1.2rem; font-weight: 700; color: var(--ink); }

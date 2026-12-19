@@ -12,6 +12,7 @@ A Telegram Mini App for tasks. It shows the most important tasks first and sends
 - Telegram reminders with a "Mark done" button
 - Each person sees only their own tasks, using their Telegram account
 - Light and dark theme with a sun and moon switch
+- English, Russian and Uzbek, in the app and in the bot messages
 
 ## How it works
 
@@ -25,6 +26,7 @@ Cloudflare Cron, every 5 minutes  ->  finds due reminders  ->  Telegram bot mess
 | `frontend/` | The page: HTML, CSS and JavaScript |
 | `backend/worker/entry.py` | API, bot and reminders |
 | `backend/worker/logic.py` | Login check, task rules and order |
+| `frontend/texts.js`, `backend/worker/texts.py` | Texts in the three languages |
 | `backend/migrations/` | Database tables |
 | `scripts/setup_bot.py` | Connects the bot to the deployed app |
 | `tests/` | Tests for `logic.py` |
@@ -66,6 +68,7 @@ Every request needs the header `Authorization: tma <Telegram initData>`.
 | POST | `/api/tasks` | Create a task |
 | PUT | `/api/tasks/{id}` | Update a task |
 | DELETE | `/api/tasks/{id}` | Delete a task |
+| PUT | `/api/language` | Set the language of bot messages: `{"lang": "uz"}` |
 
 ```json
 {"title": "Buy milk", "description": "2 liters", "priority": 1, "due_at": 1800000000, "remind_before": 15}

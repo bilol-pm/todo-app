@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "backend" / "worker"))
 from logic import ValidationError, parse_task, sort_tasks, time_left, verify_init_data
+from texts import BOT_TEXTS, pick_language
 
 TOKEN = "123:test"
 NOW = 1_800_000_000
@@ -64,9 +65,18 @@ class TaskTests(unittest.TestCase):
         self.assertEqual([t["id"] for t in sort_tasks(tasks)], [6, 3, 5, 4, 2, 1])
 
     def test_time_left(self):
-        for seconds, text in [(0, "Due now"), (60, "Due in 1 minute"), (3600, "Due in 1 hour"),
-                              (DAY, "Due in 1 day"), (-3600, "Overdue")]:
-            self.assertEqual(time_left(NOW + seconds, NOW), text)
+        for seconds, lang, text in [
+            (0, "en", "Due now"), (900, "en", "Due in 15 min"), (3600, "ru", "Осталось 1 ч"),
+            (DAY, "uz", "1 kun qoldi"), (-3600, "en", "Overdue"),
+        ]:
+            self.assertEqual(time_left(NOW + seconds, NOW, lang), text)
+
+    def test_languages(self):
+        self.assertEqual(pick_language(None, "ru-RU"), "ru")
+        self.assertEqual(pick_language("uz", "ru"), "uz")
+        self.assertEqual(pick_language(None, "de"), "en")
+        for texts in BOT_TEXTS.values():
+            self.assertEqual(texts.keys(), BOT_TEXTS["en"].keys())
 
 
 if __name__ == "__main__":

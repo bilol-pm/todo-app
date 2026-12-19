@@ -4,6 +4,8 @@ import hmac
 import json
 from urllib.parse import parse_qsl
 
+from texts import BOT_TEXTS
+
 LOGIN_MAX_AGE = 24 * 60 * 60
 MAX_TITLE = 200
 MAX_DESCRIPTION = 1000
@@ -98,26 +100,23 @@ def sort_tasks(tasks):
 
 # ---------- Reminder text ----------
 
-def _plural(count, word):
-    return f"{count} {word}" if count == 1 else f"{count} {word}s"
-
-
-def time_left(due_at, now):
+def time_left(due_at, now, lang):
+    texts = BOT_TEXTS[lang]
     minutes = round((due_at - now) / 60)
     if minutes < -5:
-        return "Overdue"
+        return texts["overdue"]
     if minutes <= 0:
-        return "Due now"
+        return texts["now"]
     if minutes < 60:
-        return f"Due in {_plural(minutes, 'minute')}"
+        return texts["minutes"].format(minutes)
     hours = round(minutes / 60)
     if hours < 24:
-        return f"Due in {_plural(hours, 'hour')}"
-    return f"Due in {_plural(round(minutes / 1440), 'day')}"
+        return texts["hours"].format(hours)
+    return texts["days"].format(round(minutes / 1440))
 
 
-def reminder_text(task, now):
-    lines = [f"⏰ {task['title']}", time_left(task["due_at"], now)]
+def reminder_text(task, now, lang):
+    lines = [f"⏰ {task['title']}", time_left(task["due_at"], now, lang)]
     if task["description"]:
         lines += ["", task["description"]]
     return "\n".join(lines)
