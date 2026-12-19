@@ -12,7 +12,7 @@ from logic import (
     ValidationError,
     parse_task,
     reminder_text,
-    smart_sort,
+    sort_tasks,
     verify_init_data,
     webhook_secret,
 )
@@ -106,7 +106,7 @@ class Default(WorkerEntrypoint):
                            ORDER BY id DESC LIMIT {DONE_TASKS_SHOWN})""",
             user_id,
         )
-        return Response.json(smart_sort(tasks, int(time.time())))
+        return Response.json(sort_tasks(tasks))
 
     async def create_task(self, user_id, data):
         task = parse_task(data)

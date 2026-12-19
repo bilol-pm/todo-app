@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "backend" / "worker"))
-from logic import ValidationError, parse_task, smart_sort, time_left, verify_init_data
+from logic import ValidationError, parse_task, sort_tasks, time_left, verify_init_data
 
 TOKEN = "123:test"
 NOW = 1_800_000_000
@@ -56,12 +56,12 @@ class TaskTests(unittest.TestCase):
             with self.subTest(bad), self.assertRaises(ValidationError):
                 parse_task(bad)
 
-    def test_smart_order(self):
+    def test_order(self):
         def task(id, priority, due=None, done=0):
             return {"id": id, "priority": priority, "due_at": due, "done": done}
         tasks = [task(1, 1, done=1), task(2, 3), task(3, 1), task(4, 3, NOW + 3600),
                  task(5, 2, NOW - 60), task(6, 1, NOW + 7200)]
-        self.assertEqual([t["id"] for t in smart_sort(tasks, NOW)], [5, 6, 4, 3, 2, 1])
+        self.assertEqual([t["id"] for t in sort_tasks(tasks)], [6, 3, 5, 4, 2, 1])
 
     def test_time_left(self):
         for seconds, text in [(0, "Due now"), (60, "Due in 1 minute"), (3600, "Due in 1 hour"),

@@ -1,26 +1,35 @@
 :root {
-    --paper: #eceaf4;
-    --raised: #faf9fd;
-    --ink: #2b1f45;
-    --muted: #665b80;
-    --line: #cfc9df;
-    --marigold: #ffb41f;
-    --on-marigold: #2b1f45;
-    --late: #b3203f;
-    --main: #2b1f45;
-    --on-main: #ffffff;
+    --page: #ffffff;
+    --sheet: #ffffff;
+    --field: #f1f3f6;
+    --ink: #16181d;
+    --muted: #5b6270;
+    --line: #d5d9e0;
+    --error: #c02531;
+    --button: #16181d;
+    --on-button: #ffffff;
+    --focus: #2f6fed;
+    /* Task colors are the same in both themes. */
+    --red: #d32f3c;
+    --on-red: #ffffff;
+    --yellow: #ffcb2e;
+    --on-yellow: #3b2b00;
+    --green: #1b7f42;
+    --on-green: #ffffff;
     color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-    --paper: #1e1731;
-    --raised: #2c2346;
-    --ink: #f0ecfa;
-    --muted: #aca1c8;
-    --line: #463a66;
-    --late: #ff8d9f;
-    --main: #f0ecfa;
-    --on-main: #2b1f45;
+    --page: #10233f;
+    --sheet: #183154;
+    --field: #10233f;
+    --ink: #f2f6fc;
+    --muted: #a9bad3;
+    --line: #35507a;
+    --error: #ff9c9c;
+    --button: #f2f6fc;
+    --on-button: #10233f;
+    --focus: #8db8ff;
     color-scheme: dark;
 }
 
@@ -33,20 +42,20 @@ body {
     font-size: 1rem;
     line-height: 1.4;
     color: var(--ink);
-    background: var(--paper);
+    background: var(--page);
     -webkit-tap-highlight-color: transparent;
 }
 
 main {
-    /* Colors reach the window edges; content stays at most 560px wide. */
-    --side: max(20px, calc(50% - 280px));
-    padding-bottom: calc(120px + env(safe-area-inset-bottom));
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 18px 16px calc(120px + env(safe-area-inset-bottom));
 }
 
 button, input, textarea, select { font: inherit; color: inherit; }
 button { min-height: 44px; border: 0; background: none; cursor: pointer; }
 button:disabled { opacity: 0.55; cursor: default; }
-:focus-visible { outline: 3px solid #7a5cff; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .visually-hidden {
     position: absolute;
@@ -56,90 +65,57 @@ button:disabled { opacity: 0.55; cursor: default; }
     clip-path: inset(50%);
 }
 
-/* The task to do next */
-.next {
-    padding: 28px var(--side) 22px;
-    color: var(--on-marigold);
-    background: var(--marigold);
-    border-radius: 0 0 28px 28px;
-}
-
-.next-title {
-    font-size: clamp(1.9rem, 9vw, 2.7rem);
-    font-weight: 800;
-    line-height: 1.08;
-    letter-spacing: -0.03em;
-    overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    overflow: hidden;
-}
-
-.next-info { margin-top: 10px; font-weight: 500; overflow-wrap: anywhere; }
-.next-actions { display: flex; gap: 8px; margin-top: 20px; }
-#retry { margin-top: 20px; }
-
-.button-ink {
-    padding: 0 22px;
-    font-weight: 600;
-    color: #fff;
-    background: #2b1f45;
-    border-radius: 22px;
-}
-
-.button-quiet { padding: 0 14px; font-weight: 600; }
-
-/* The rest of the queue */
-.group { padding: 26px var(--side) 0; }
-.group h2 { font-size: 0.95rem; font-weight: 600; color: var(--muted); }
-.group.late h2 { color: var(--late); }
-.tasks { list-style: none; }
-
-.task {
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
-    border-bottom: 1px solid var(--line);
-}
-
-.task:last-child { border-bottom: 0; }
-
-.check { flex: none; width: 44px; height: 52px; margin-left: -11px; display: grid; place-items: center; }
-
-.check::before {
-    content: "";
+svg {
     width: 22px;
     height: 22px;
-    border: 2px solid var(--muted);
-    border-radius: 50%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
-.task.done .check::before {
-    border-color: var(--ink);
-    background: radial-gradient(circle, var(--ink) 0 5px, transparent 5.5px);
-}
+/* Title and theme switch */
+.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+h1 { font-size: 1.9rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; }
+.theme { display: flex; padding: 3px; background: var(--field); border: 1px solid var(--line); border-radius: 26px; }
+.theme button { width: 44px; display: grid; place-items: center; color: var(--muted); border-radius: 22px; }
+.theme button[aria-pressed="true"] { color: var(--on-button); background: var(--button); }
 
-.open { flex: 1; min-width: 0; min-height: 52px; padding: 12px 0; text-align: left; }
-.open span { display: block; overflow-wrap: anywhere; }
+.notice { padding: 56px 16px; text-align: center; color: var(--muted); }
+.notice-title { margin-bottom: 4px; font-size: 1.2rem; font-weight: 700; color: var(--ink); }
+.notice .button-main { max-width: 220px; margin-top: 20px; }
 
-/* Priority is the size and weight of the title */
-.p1 .name { font-size: 1.4rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }
-.p2 .name { font-size: 1.1rem; font-weight: 600; }
-.p3 .name { font-size: 1rem; font-weight: 400; }
-.when { margin-top: 2px; font-size: 0.9rem; color: var(--muted); }
-.late .when { color: var(--late); }
-.task.done .name { font-size: 1rem; font-weight: 400; letter-spacing: 0; color: var(--muted); text-decoration: line-through; }
+/* Task cards: the color is the priority */
+.tasks { list-style: none; display: grid; gap: 8px; }
+#doneGroup h2 { margin: 26px 0 8px; font-size: 1rem; font-weight: 600; color: var(--muted); }
 
-.done-group { padding: 26px var(--side) 0; }
-.done-group summary { padding: 10px 0; font-weight: 600; color: var(--muted); cursor: pointer; }
+.card { display: flex; align-items: center; min-height: 64px; padding: 6px 4px; border-radius: 14px; }
+.p1 { --card: var(--red); --on-card: var(--on-red); }
+.p2 { --card: var(--yellow); --on-card: var(--on-yellow); }
+.p3 { --card: var(--green); --on-card: var(--on-green); }
+.card { color: var(--on-card); background: var(--card); }
+.card :focus-visible { outline-color: var(--on-card); outline-offset: -4px; }
+
+.text { flex: 1; min-width: 0; padding: 4px 0; }
+.text .name, .text .when { display: block; overflow-wrap: anywhere; }
+.name { font-size: 1.05rem; font-weight: 700; line-height: 1.25; }
+.when { margin-top: 2px; font-size: 0.875rem; }
+#doneList .name { text-decoration: line-through; }
+
+.icon { flex: none; width: 44px; display: grid; place-items: center; }
+.check svg { width: 28px; height: 28px; padding: 3px; border: 2px solid currentColor; border-radius: 50%; stroke-width: 3.5; }
+.check path { visibility: hidden; }
+.check[aria-pressed="true"] svg { color: var(--card); background: var(--on-card); border-color: var(--on-card); }
+.check[aria-pressed="true"] path { visibility: visible; }
+.check:disabled { opacity: 1; }
 
 /* Bottom bar and messages */
 .add-bar {
     position: fixed;
     inset: auto 0 0;
     padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
-    background: var(--paper);
+    background: var(--page);
 }
 
 .button-main {
@@ -150,8 +126,8 @@ button:disabled { opacity: 0.55; cursor: default; }
     margin: 0 auto;
     font-size: 1.05rem;
     font-weight: 700;
-    color: var(--on-main);
-    background: var(--main);
+    color: var(--on-button);
+    background: var(--button);
     border-radius: 26px;
 }
 
@@ -169,7 +145,7 @@ button:disabled { opacity: 0.55; cursor: default; }
     justify-content: space-between;
     min-height: 52px;
     color: var(--ink);
-    background: var(--raised);
+    background: var(--sheet);
     border: 1px solid var(--line);
     border-radius: 14px;
 }
@@ -183,7 +159,7 @@ dialog {
     max-height: 94vh;
     margin: auto auto 0;
     color: var(--ink);
-    background: var(--raised);
+    background: var(--sheet);
     border: 0;
     border-radius: 28px 28px 0 0;
     overflow-y: auto;
@@ -196,7 +172,7 @@ dialog::backdrop { background: rgb(20 12 38 / 0.55); }
 #taskForm { padding: 14px 20px calc(20px + env(safe-area-inset-bottom)); }
 .sheet-header { display: flex; align-items: center; justify-content: space-between; }
 .sheet-header h2 { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.02em; }
-.sheet-header button { margin-right: -14px; }
+.sheet-header button { margin-right: -14px; padding: 0 14px; font-weight: 600; }
 
 #taskForm label, legend { display: block; margin: 14px 0 6px; font-size: 0.9rem; font-weight: 600; color: var(--muted); }
 
@@ -205,14 +181,14 @@ input:not([type="radio"]), textarea, select {
     width: 100%;
     min-height: 48px;
     padding: 11px 14px;
-    background: var(--paper);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 12px;
 }
 
 textarea { resize: vertical; }
 select:disabled, input:disabled { opacity: 0.55; }
-#title[aria-invalid="true"] { border-color: var(--late); }
+#title[aria-invalid="true"] { border-color: var(--error); }
 fieldset { margin-top: 14px; border: 0; }
 #taskForm legend { margin-top: 0; }
 
@@ -229,18 +205,14 @@ fieldset { margin-top: 14px; border: 0; }
     cursor: pointer;
 }
 
-.priority .p1 span { font-size: 1.3rem; font-weight: 800; }
-.priority .p2 span { font-size: 1.1rem; font-weight: 600; }
-.priority .p3 span { font-size: 1rem; font-weight: 400; }
-.priority input:checked + span { color: var(--on-marigold); background: var(--marigold); border-color: var(--marigold); }
-.priority input:focus-visible + span { outline: 3px solid #7a5cff; outline-offset: 2px; }
+.priority span { gap: 2px; font-weight: 600; }
+.priority input:checked + span { color: var(--on-card); background: var(--card); border-color: var(--card); }
+.priority input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
 .pair > div { min-width: 0; }
 .hint { margin-top: 6px; font-size: 0.9rem; color: var(--muted); }
-.form-error { min-height: 1.4em; margin: 10px 0; font-weight: 600; color: var(--late); }
-.button-delete { display: block; width: 100%; margin-top: 8px; font-weight: 600; color: var(--late); }
-
+.form-error { min-height: 1.4em; margin: 10px 0; font-weight: 600; color: var(--error); }
 @media (prefers-reduced-motion: reduce) {
     dialog[open] { animation: none; }
 }

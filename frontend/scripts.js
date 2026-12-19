@@ -9,13 +9,31 @@ let toastTimer
 
 // ---------- Telegram ----------
 
-function applyTheme() {
-    const systemDark = matchMedia("(prefers-color-scheme: dark)").matches
-    const dark = inTelegram ? tg.colorScheme === "dark" : systemDark
-    document.documentElement.dataset.theme = dark ? "dark" : "light"
+function savedTheme() {
+    try {
+        return localStorage.getItem("theme") === "dark" ? "dark" : "light"
+    } catch {
+        return "light"
+    }
+}
+
+function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme
+    $("themeLight").setAttribute("aria-pressed", theme === "light")
+    $("themeDark").setAttribute("aria-pressed", theme === "dark")
     if (inTelegram && tg.isVersionAtLeast("6.1")) {
-        tg.setHeaderColor(tg.isVersionAtLeast("6.9") ? "#ffb41f" : "bg_color")
-        tg.setBackgroundColor(dark ? "#1e1731" : "#eceaf4")
+        const color = getComputedStyle(document.documentElement).getPropertyValue("--page").trim()
+        tg.setHeaderColor(tg.isVersionAtLeast("6.9") ? color : "bg_color")
+        tg.setBackgroundColor(color)
+    }
+}
+
+function chooseTheme(theme) {
+    applyTheme(theme)
+    try {
+        localStorage.setItem("theme", theme)
+    } catch {
+        // Storage is blocked: the theme still works until the app is closed.
     }
 }
 
@@ -67,16 +85,8 @@ function startOfDay(offset) {
     return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset).getTime() / 1000
 }
 
-function groupOf(task) {
-    if (task.due_at === null) return "No date"
-    if (task.due_at * 1000 <= Date.now()) return "Overdue"
-    if (task.due_at < startOfDay(1)) return "Today"
-    if (task.due_at < startOfDay(2)) return "Tomorrow"
-    return "Later"
-}
-
 function dueText(task) {
-    if (task.due_at === null) return ""
+    if (task.due_at === null) return "No due date"
     const date = new Date(task.due_at * 1000)
     const time = timeFormat.format(date)
     if (task.due_at >= startOfDay(0) && task.due_at < startOfDay(1)) return `Today at ${time}`
@@ -93,62 +103,72 @@ function element(tag, className, text) {
     return node
 }
 
-function taskRow(task) {
-    const row = element("li", `task p${task.priority}`)
-    if (task.done) row.classList.add("done")
-
-    const check = element("button", "check")
-    check.type = "button"
-    check.setAttribute("aria-label", `${task.done ? "Mark not done" : "Mark done"}: ${task.title}`)
-    check.addEventListener("click", () => setDone(task, !task.done, check))
-
-    const open = element("button", "open")
-    open.type = "button"
-    open.append(element("span", "name", task.title))
-    const priority = ["", "High", "Medium", "Low"][task.priority]
-    open.append(element("span", "visually-hidden", `${priority} priority`))
-    const when = dueText(task)
-    if (when && !task.done) open.append(element("span", "when", when))
-    open.addEventListener("click", () => openSheet(task))
-
-    row.append(check, open)
-    return row
+const ICONS = {
+    check: "m5 12.5 4.5 4.5L19 7.5",
+    edit: "M4 20h4L19 9l-4-4L4 16v4ZM13 7l4 4",
+    delete: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
 }
 
-function showTop(title, info, { actions = false, retry = false } = {}) {
-    $("nextTitle").textContent = title
-    $("nextInfo").textContent = info
-    $("nextActions").hidden = !actions
+function iconButton(name, label, onClick) {
+    const button = element("button", `icon ${name}`)
+    button.type = "button"
+    button.setAttribute("aria-label", label)
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+    svg.setAttribute("viewBox", "0 0 24 24")
+    svg.setAttribute("aria-hidden", "true")
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+    path.setAttribute("d", ICONS[name])
+    svg.append(path)
+    button.append(svg)
+    button.addEventListener("click", () => onClick(button))
+    return button
+}
+
+function taskCard(task) {
+    const card = element("li", `card p${task.priority}`)
+
+    const check = iconButton("check", `Done: ${task.title}`, () => {
+        check.setAttribute("aria-pressed", !task.done)
+        setDone(task, !task.done, check)
+    })
+    check.setAttribute("aria-pressed", Boolean(task.done))
+
+    const text = element("div", "text")
+    const priority = ["", "High", "Medium", "Low"][task.priority]
+    const late = !task.done && task.due_at !== null && task.due_at * 1000 <= Date.now()
+    text.append(
+        element("span", "name", task.title),
+        element("span", "visually-hidden", `, ${priority} priority, `),
+        element("span", "when", late ? `Overdue: ${dueText(task)}` : dueText(task)),
+    )
+
+    card.append(
+        check,
+        text,
+        iconButton("edit", `Edit: ${task.title}`, () => openSheet(task)),
+        iconButton("delete", `Delete: ${task.title}`, (button) => deleteTask(task, button)),
+    )
+    return card
+}
+
+function showNotice(title, text, retry = false) {
+    $("noticeTitle").textContent = title
+    $("noticeText").textContent = text
     $("retry").hidden = !retry
+    $("notice").hidden = false
 }
 
 function render() {
-    // The server sends tasks in smart order, so the first open one is next.
     const openTasks = tasks.filter((task) => !task.done)
     const doneTasks = tasks.filter((task) => task.done)
-    const [next, ...rest] = openTasks
 
-    if (next) {
-        const when = dueText(next) || "No due date"
-        showTop(next.title, groupOf(next) === "Overdue" ? `Overdue: ${when}` : when, { actions: true })
-    } else {
-        showTop("Nothing to do", "Add a task and the most urgent one will show up here.")
-    }
+    if (openTasks.length) $("notice").hidden = true
+    else if (doneTasks.length) showNotice("All done", "Press Add task to plan something new.")
+    else showNotice("No tasks yet", "Press Add task to create your first one.")
 
-    $("groups").replaceChildren()
-    for (const name of ["Overdue", "Today", "Tomorrow", "Later", "No date"]) {
-        const items = rest.filter((task) => groupOf(task) === name)
-        if (!items.length) continue
-        const section = element("section", name === "Overdue" ? "group late" : "group")
-        const list = element("ul", "tasks")
-        list.append(...items.map(taskRow))
-        section.append(element("h2", "", name), list)
-        $("groups").append(section)
-    }
-
+    $("openList").replaceChildren(...openTasks.map(taskCard))
     $("doneGroup").hidden = !doneTasks.length
-    $("doneSummary").textContent = `Done (${doneTasks.length})`
-    $("doneList").replaceChildren(...doneTasks.map(taskRow))
+    $("doneList").replaceChildren(...doneTasks.map(taskCard))
     $("addBar").hidden = false
 }
 
@@ -162,7 +182,7 @@ async function start() {
     try {
         await loadTasks()
     } catch (error) {
-        showTop("Could not load your tasks", error.message, { retry: true })
+        showNotice("Could not load your tasks", error.message, true)
     }
 }
 
@@ -187,9 +207,21 @@ async function setDone(task, done, button) {
         if (done) showToast("Marked done", () => setDone(task, false))
         else $("toast").hidden = true
     } catch (error) {
+        render() // put the check mark back as it was
         showToast(error.message)
-    } finally {
-        if (button) button.disabled = false
+    }
+}
+
+async function deleteTask(task, button) {
+    if (!(await askToConfirm("Delete this task? You cannot undo this."))) return
+    button.disabled = true
+    try {
+        await api("DELETE", `/tasks/${task.id}`)
+        await loadTasks()
+        showToast("Task deleted")
+    } catch (error) {
+        button.disabled = false
+        showToast(error.message)
     }
 }
 
@@ -220,7 +252,6 @@ function openSheet(task = null) {
     showFormError("")
     $("sheetTitle").textContent = task ? "Edit task" : "Add task"
     $("saveButton").textContent = task ? "Save changes" : "Add task"
-    $("deleteButton").hidden = !task
 
     if (task) {
         $("title").value = task.title
@@ -283,29 +314,23 @@ $("taskForm").addEventListener("submit", (event) => {
     })
 })
 
-$("deleteButton").addEventListener("click", async () => {
-    if (!(await askToConfirm("Delete this task? You cannot undo this."))) return
-    runFromSheet($("deleteButton"), () => api("DELETE", `/tasks/${editing.id}`))
-})
-
 $("sheet").addEventListener("close", () => {
     if (inTelegram && tg.isVersionAtLeast("6.1")) tg.BackButton.hide()
 })
 $("closeSheet").addEventListener("click", () => $("sheet").close())
 $("dueDate").addEventListener("change", updateDateFields)
 $("addButton").addEventListener("click", () => openSheet())
-$("nextDone").addEventListener("click", () => setDone(tasks[0], true, $("nextDone")))
-$("nextEdit").addEventListener("click", () => openSheet(tasks[0]))
+$("themeLight").addEventListener("click", () => chooseTheme("light"))
+$("themeDark").addEventListener("click", () => chooseTheme("dark"))
 $("retry").addEventListener("click", start)
 
 // ---------- Start ----------
 
-applyTheme()
+applyTheme(savedTheme())
 if (inTelegram || isLocal) {
     if (inTelegram) {
         tg.ready()
         tg.expand()
-        tg.onEvent("themeChanged", applyTheme)
         if (tg.isVersionAtLeast("6.1")) tg.BackButton.onClick(() => $("sheet").close())
     }
     start()
@@ -314,5 +339,5 @@ if (inTelegram || isLocal) {
         if (!document.hidden && !$("sheet").open) loadTasks().catch(() => {})
     })
 } else {
-    showTop("Open this in Telegram", "Your tasks are linked to your Telegram account. Open the bot and press Tasks.")
+    showNotice("Open this in Telegram", "Your tasks are linked to your Telegram account. Open the bot and press Tasks.")
 }

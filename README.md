@@ -1,16 +1,17 @@
 # Smart Task Scheduler
 
-A Telegram Mini App for tasks. It shows the most urgent task first and sends reminders in Telegram. It runs on Cloudflare, so your computer does not need to be on.
+A Telegram Mini App for tasks. It shows the most important tasks first and sends reminders in Telegram. It runs on Cloudflare, so your computer does not need to be on.
 
 <img src="docs/mini-app.jpg" alt="Task list in the Mini App" width="300">
 
 ## Features
 
 - Add, edit, finish and delete tasks
-- Smart order: priority and deadline together decide what is next
+- One card per task: red is high priority, yellow is medium, green is low
+- Sorted by priority, then by deadline
 - Telegram reminders with a "Mark done" button
 - Each person sees only their own tasks, using their Telegram account
-- Light and dark theme, following Telegram
+- Light and dark theme with a sun and moon switch
 
 ## How it works
 
@@ -23,7 +24,7 @@ Cloudflare Cron, every 5 minutes  ->  finds due reminders  ->  Telegram bot mess
 |---|---|
 | `frontend/` | The page: HTML, CSS and JavaScript |
 | `backend/worker/entry.py` | API, bot and reminders |
-| `backend/worker/logic.py` | Login check, task rules and smart order |
+| `backend/worker/logic.py` | Login check, task rules and order |
 | `backend/migrations/` | Database tables |
 | `scripts/setup_bot.py` | Connects the bot to the deployed app |
 | `tests/` | Tests for `logic.py` |
@@ -61,7 +62,7 @@ Every request needs the header `Authorization: tma <Telegram initData>`.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/tasks` | List your tasks in smart order |
+| GET | `/api/tasks` | List your tasks by priority and deadline |
 | POST | `/api/tasks` | Create a task |
 | PUT | `/api/tasks/{id}` | Update a task |
 | DELETE | `/api/tasks/{id}` | Delete a task |

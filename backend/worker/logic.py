@@ -5,7 +5,6 @@ import json
 from urllib.parse import parse_qsl
 
 LOGIN_MAX_AGE = 24 * 60 * 60
-DAY = 24 * 60 * 60
 MAX_TITLE = 200
 MAX_DESCRIPTION = 1000
 MAX_REMIND_BEFORE = 7 * 24 * 60  # minutes
@@ -87,29 +86,14 @@ def parse_task(data):
     }
 
 
-def smart_key(task, now):
-    """Sort key: the lowest comes first. Priority (1-3) plus how close the deadline is."""
-    due = task["due_at"]
-    if due is None:
-        closeness = 2
-    elif due <= now:
-        closeness = -1
-    elif due - now <= DAY:
-        closeness = 0
-    elif due - now <= 3 * DAY:
-        closeness = 1
-    else:
-        closeness = 2
-    return (
+def sort_tasks(tasks):
+    """Open tasks first, then high to low priority, then the earliest deadline."""
+    return sorted(tasks, key=lambda task: (
         task["done"],
-        task["priority"] + closeness,
-        due if due is not None else MAX_TIME,
+        task["priority"],
+        MAX_TIME if task["due_at"] is None else task["due_at"],
         task["id"],
-    )
-
-
-def smart_sort(tasks, now):
-    return sorted(tasks, key=lambda task: smart_key(task, now))
+    ))
 
 
 # ---------- Reminder text ----------
