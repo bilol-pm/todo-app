@@ -29,7 +29,7 @@ Cloudflare Cron, every 5 minutes  ->  finds due reminders  ->  Telegram bot mess
 | `frontend/texts.js`, `backend/worker/texts.py` | Texts in the three languages |
 | `backend/migrations/` | Database tables |
 | `scripts/setup_bot.py` | Connects the bot to the deployed app |
-| `tests/` | Tests for `logic.py` |
+| `tests/` | Tests for `logic.py`, and `api_check.py` for the whole server |
 | `wrangler.jsonc` | Cloudflare settings |
 
 The first versions of this project are still in `backend/`: the command-line app (`main.py`, `scheduler.py`) and the FastAPI server (`server.py`). The Mini App does not use them.
@@ -44,7 +44,7 @@ npm run db:local
 npm run dev
 ```
 
-Open http://localhost:8787. Run the tests with `npm test`.
+Open http://localhost:8787. Run the tests with `npm test`, and check the whole server with `npm run test:api`.
 
 ## Deploy
 

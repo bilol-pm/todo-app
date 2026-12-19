@@ -58,14 +58,25 @@ function applyLanguage(code) {
 }
 
 // The server needs the language too, because the bot writes the reminders.
+let sendingLanguage = false
+
 async function sendLanguage() {
-    const code = language
-    if (readSetting("sentLanguage") === code) return
+    // Several Telegram accounts can share one device, so remember it for each of them.
+    const setting = `sentLanguage:${tg?.initDataUnsafe?.user?.id ?? "local"}`
+    if (sendingLanguage) return
+    sendingLanguage = true
     try {
-        await api("PUT", "/language", { lang: code })
-        saveSetting("sentLanguage", code)
+        // One at a time, until the server has the last choice.
+        while (readSetting(setting) !== language) {
+            const code = language
+            await api("PUT", "/language", { lang: code })
+            saveSetting(setting, code)
+            if (readSetting(setting) !== code) break // storage is blocked
+        }
     } catch {
         // It is sent again the next time the app opens.
+    } finally {
+        sendingLanguage = false
     }
 }
 
@@ -109,7 +120,10 @@ function askToConfirm(text) {
 // The bot can only send reminders if the person allows messages from it.
 function askToAllowMessages() {
     if (!inTelegram || !tg.isVersionAtLeast("6.9")) return
-    if (!tg.initDataUnsafe.user?.allows_write_to_pm) tg.requestWriteAccess()
+    if (tg.initDataUnsafe.user?.allows_write_to_pm) return
+    tg.requestWriteAccess((allowed) => {
+        if (!allowed) showToast(t("messagesOff"))
+    })
 }
 
 // ---------- API ----------
@@ -244,8 +258,13 @@ function render() {
     $("addBar").hidden = false
 }
 
+let lastLoad = 0
+
 async function loadTasks() {
-    tasks = await api("GET", "/tasks")
+    const thisLoad = ++lastLoad
+    const fresh = await api("GET", "/tasks")
+    if (thisLoad !== lastLoad) return // a newer request is on its way
+    tasks = fresh
     loaded = true
     render()
 }
@@ -300,12 +319,20 @@ async function deleteTask(task, button) {
 
 // ---------- Add and edit sheet ----------
 
+// 09:00, or the next full hour if that has passed today.
+function defaultTime(date) {
+    const now = new Date()
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+    if (date !== today || now.getHours() < 9) return "09:00"
+    return now.getHours() === 23 ? "23:59" : `${pad(now.getHours() + 1)}:00`
+}
+
 function updateDateFields() {
     const hasDate = Boolean($("dueDate").value)
     $("dueTime").disabled = !hasDate
     $("remind").disabled = !hasDate
     $("remindHint").hidden = hasDate
-    if (hasDate && !$("dueTime").value) $("dueTime").value = "09:00"
+    if (hasDate && !$("dueTime").value) $("dueTime").value = defaultTime($("dueDate").value)
     if (!hasDate) {
         $("dueTime").value = ""
         $("remind").value = ""
@@ -368,11 +395,21 @@ $("taskForm").addEventListener("submit", (event) => {
 
     const date = $("dueDate").value
     const remind = $("remind").value
+    const dueAt = date ? Math.floor(new Date(`${date}T${$("dueTime").value || defaultTime(date)}`).getTime() / 1000) : null
+    // A half-typed date reads as empty, and would be lost without a word.
+    if ($("dueDate").validity.badInput || $("dueTime").validity.badInput || $("dueDate").validity.rangeOverflow || Number.isNaN(dueAt)) {
+        showFormError(t("wrongDate"))
+        return
+    }
+    if (date && remind !== "" && dueAt * 1000 <= Date.now() && dueAt !== editing?.due_at) {
+        showFormError(t("pastReminder"))
+        return
+    }
     const task = {
         title,
         description: $("description").value.trim() || null,
         priority: Number(document.querySelector("input[name=priority]:checked").value),
-        due_at: date ? Math.floor(new Date(`${date}T${$("dueTime").value || "09:00"}`).getTime() / 1000) : null,
+        due_at: dueAt,
         remind_before: date && remind !== "" ? Number(remind) : null,
         done: Boolean(editing?.done),
     }
@@ -404,6 +441,8 @@ if (canUseApi) {
     if (inTelegram) {
         tg.ready()
         tg.expand()
+        // Scrolling down the list or the form must not close the app.
+        if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes()
         if (tg.isVersionAtLeast("6.1")) tg.BackButton.onClick(() => $("sheet").close())
     }
     start()

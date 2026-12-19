@@ -12,7 +12,11 @@ if __name__ == "__main__":
         if choice == "1":
             title = input("Enter Task Title: ")
             description = input("Enter Task Description: ")
-            priority = int(input("Enter Task Priority: "))
+            try:
+                priority = int(input("Enter Task Priority: "))
+            except ValueError:
+                print("Priority must be a number")
+                continue
             new_task = Task(title, description, priority)
             scheduler.add_task(new_task)
             print("Task added")

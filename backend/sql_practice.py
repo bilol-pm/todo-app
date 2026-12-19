@@ -1,6 +1,7 @@
 import sqlite3
 
-conn = sqlite3.connect("tasks.db")
+# Practice in memory, so the real tasks.db is never changed.
+conn = sqlite3.connect(":memory:")
 cur = conn.cursor()
 
 cur.execute("""CREATE TABLE IF NOT EXISTS tasks (
