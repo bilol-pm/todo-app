@@ -32,8 +32,6 @@ Cloudflare Cron, every 5 minutes  ->  finds due reminders  ->  Telegram bot mess
 | `tests/` | Tests for `logic.py`, and `api_check.py` for the whole server |
 | `wrangler.jsonc` | Cloudflare settings |
 
-The first versions of this project are still in `backend/`: the command-line app (`main.py`, `scheduler.py`) and the FastAPI server (`server.py`). The Mini App does not use them.
-
 ## Run on your computer
 
 You need Node.js and Python. Copy `.dev.vars.example` to `.dev.vars`, then:
