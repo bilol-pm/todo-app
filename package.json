@@ -6,7 +6,8 @@
     "db:local": "wrangler d1 migrations apply smart-task-scheduler --local",
     "db:remote": "wrangler d1 migrations apply smart-task-scheduler --remote",
     "deploy": "wrangler deploy",
-    "test": "python -m unittest discover -s tests -v"
+    "test": "python -m unittest discover -s tests -v",
+    "test:api": "python tests/api_check.py"
   },
   "devDependencies": {
     "wrangler": "^4.176.0"

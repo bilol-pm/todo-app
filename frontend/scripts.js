@@ -3,19 +3,92 @@ const inTelegram = Boolean(tg?.initData)
 const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname)
 const $ = (id) => document.getElementById(id)
 
+const canUseApi = inTelegram || isLocal
+
 let tasks = []
+let loaded = false
 let editing = null // the task open in the sheet, or null when adding
 let toastTimer
+let notice = { title: "loading", text: null, retry: false }
+let language = "en"
 
-// ---------- Telegram ----------
+// ---------- Saved settings ----------
 
-function savedTheme() {
+function readSetting(name) {
     try {
-        return localStorage.getItem("theme") === "dark" ? "dark" : "light"
+        return localStorage.getItem(name)
     } catch {
-        return "light"
+        return null
     }
 }
+
+function saveSetting(name, value) {
+    try {
+        localStorage.setItem(name, value)
+    } catch {
+        // Storage is blocked: the setting still works until the app is closed.
+    }
+}
+
+// ---------- Language ----------
+
+const t = (key, ...values) => {
+    const text = TEXTS[language][key]
+    return typeof text === "function" ? text(...values) : text
+}
+
+function firstLanguage() {
+    const wanted = [readSetting("language"), tg?.initDataUnsafe?.user?.language_code, navigator.language]
+    for (const code of wanted) {
+        const short = code?.slice(0, 2).toLowerCase()
+        if (Object.hasOwn(TEXTS, short ?? "")) return short
+    }
+    return "en"
+}
+
+function applyLanguage(code) {
+    language = code
+    document.documentElement.lang = code
+    $("language").value = code
+    $("languageCode").textContent = code.toUpperCase()
+    for (const node of document.querySelectorAll("[data-text]")) node.textContent = t(node.dataset.text)
+    for (const node of document.querySelectorAll("[data-label]")) node.setAttribute("aria-label", t(node.dataset.label))
+    $("toast").hidden = true
+    renderNotice()
+}
+
+// The server needs the language too, because the bot writes the reminders.
+let sendingLanguage = false
+
+async function sendLanguage() {
+    // Several Telegram accounts can share one device, so remember it for each of them.
+    const setting = `sentLanguage:${tg?.initDataUnsafe?.user?.id ?? "local"}`
+    if (sendingLanguage) return
+    sendingLanguage = true
+    try {
+        // One at a time, until the server has the last choice.
+        while (readSetting(setting) !== language) {
+            const code = language
+            await api("PUT", "/language", { lang: code })
+            saveSetting(setting, code)
+            if (readSetting(setting) !== code) break // storage is blocked
+        }
+    } catch {
+        // It is sent again the next time the app opens.
+    } finally {
+        sendingLanguage = false
+    }
+}
+
+function chooseLanguage(code) {
+    applyLanguage(code)
+    saveSetting("language", code)
+    if (!canUseApi) return
+    if (loaded) render()
+    sendLanguage()
+}
+
+// ---------- Telegram ----------
 
 function applyTheme(theme) {
     document.documentElement.dataset.theme = theme
@@ -30,11 +103,7 @@ function applyTheme(theme) {
 
 function chooseTheme(theme) {
     applyTheme(theme)
-    try {
-        localStorage.setItem("theme", theme)
-    } catch {
-        // Storage is blocked: the theme still works until the app is closed.
-    }
+    saveSetting("theme", theme)
 }
 
 function vibrate(type) {
@@ -51,10 +120,18 @@ function askToConfirm(text) {
 // The bot can only send reminders if the person allows messages from it.
 function askToAllowMessages() {
     if (!inTelegram || !tg.isVersionAtLeast("6.9")) return
-    if (!tg.initDataUnsafe.user?.allows_write_to_pm) tg.requestWriteAccess()
+    if (tg.initDataUnsafe.user?.allows_write_to_pm) return
+    tg.requestWriteAccess((allowed) => {
+        if (!allowed) showToast(t("messagesOff"))
+    })
 }
 
 // ---------- API ----------
+
+function apiError(key) {
+    const known = Object.hasOwn(TEXTS.en, key) ? key : "errorServer"
+    return Object.assign(new Error(t(known)), { key: known })
+}
 
 async function api(method, path, body) {
     let response
@@ -68,17 +145,21 @@ async function api(method, path, body) {
             body: body && JSON.stringify(body),
         })
     } catch {
-        throw new Error("No connection. Check your internet and try again")
+        throw apiError("errorNetwork")
     }
-    const data = await response.json().catch(() => null)
-    if (!response.ok) throw new Error(data?.error ?? "The server had a problem. Try again")
-    return data
+    if (!response.ok) throw apiError(`error${response.status}`)
+    return response.json()
 }
 
 // ---------- Dates ----------
 
-const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
-const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" })
+const pad = (number) => String(number).padStart(2, "0")
+
+function formatDate(date) {
+    if (language === "uz") return `${UZ_DAYS[date.getDay()]}, ${date.getDate()}-${UZ_MONTHS[date.getMonth()]}`
+    const locale = language === "ru" ? "ru-RU" : "en-GB"
+    return date.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })
+}
 
 function startOfDay(offset) {
     const now = new Date()
@@ -86,12 +167,12 @@ function startOfDay(offset) {
 }
 
 function dueText(task) {
-    if (task.due_at === null) return "No due date"
+    if (task.due_at === null) return t("noDate")
     const date = new Date(task.due_at * 1000)
-    const time = timeFormat.format(date)
-    if (task.due_at >= startOfDay(0) && task.due_at < startOfDay(1)) return `Today at ${time}`
-    if (task.due_at >= startOfDay(1) && task.due_at < startOfDay(2)) return `Tomorrow at ${time}`
-    return `${dateFormat.format(date)} at ${time}`
+    const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`
+    if (task.due_at >= startOfDay(0) && task.due_at < startOfDay(1)) return t("today", time)
+    if (task.due_at >= startOfDay(1) && task.due_at < startOfDay(2)) return t("tomorrow", time)
+    return t("onDate", formatDate(date), time)
 }
 
 // ---------- Screen ----------
@@ -127,34 +208,39 @@ function iconButton(name, label, onClick) {
 function taskCard(task) {
     const card = element("li", `card p${task.priority}`)
 
-    const check = iconButton("check", `Done: ${task.title}`, () => {
+    const check = iconButton("check", `${t("markDone")}: ${task.title}`, () => {
         check.setAttribute("aria-pressed", !task.done)
         setDone(task, !task.done, check)
     })
     check.setAttribute("aria-pressed", Boolean(task.done))
 
     const text = element("div", "text")
-    const priority = ["", "High", "Medium", "Low"][task.priority]
     const late = !task.done && task.due_at !== null && task.due_at * 1000 <= Date.now()
     text.append(
         element("span", "name", task.title),
-        element("span", "visually-hidden", `, ${priority} priority, `),
-        element("span", "when", late ? `Overdue: ${dueText(task)}` : dueText(task)),
+        element("span", "visually-hidden", `, ${t("priority")}: ${t(`priority${task.priority}`)}, `),
+        element("span", "when", late ? t("overdue", dueText(task)) : dueText(task)),
     )
 
     card.append(
         check,
         text,
-        iconButton("edit", `Edit: ${task.title}`, () => openSheet(task)),
-        iconButton("delete", `Delete: ${task.title}`, (button) => deleteTask(task, button)),
+        iconButton("edit", `${t("edit")}: ${task.title}`, () => openSheet(task)),
+        iconButton("delete", `${t("delete")}: ${task.title}`, (button) => deleteTask(task, button)),
     )
     return card
 }
 
+function renderNotice() {
+    $("noticeTitle").textContent = t(notice.title)
+    $("noticeText").textContent = notice.text ? t(notice.text) : ""
+    $("retry").hidden = !notice.retry
+}
+
+// title and text are keys from texts.js
 function showNotice(title, text, retry = false) {
-    $("noticeTitle").textContent = title
-    $("noticeText").textContent = text
-    $("retry").hidden = !retry
+    notice = { title, text, retry }
+    renderNotice()
     $("notice").hidden = false
 }
 
@@ -163,8 +249,8 @@ function render() {
     const doneTasks = tasks.filter((task) => task.done)
 
     if (openTasks.length) $("notice").hidden = true
-    else if (doneTasks.length) showNotice("All done", "Press Add task to plan something new.")
-    else showNotice("No tasks yet", "Press Add task to create your first one.")
+    else if (doneTasks.length) showNotice("allDone", "allDoneHint")
+    else showNotice("noTasks", "noTasksHint")
 
     $("openList").replaceChildren(...openTasks.map(taskCard))
     $("doneGroup").hidden = !doneTasks.length
@@ -172,8 +258,14 @@ function render() {
     $("addBar").hidden = false
 }
 
+let lastLoad = 0
+
 async function loadTasks() {
-    tasks = await api("GET", "/tasks")
+    const thisLoad = ++lastLoad
+    const fresh = await api("GET", "/tasks")
+    if (thisLoad !== lastLoad) return // a newer request is on its way
+    tasks = fresh
+    loaded = true
     render()
 }
 
@@ -182,7 +274,7 @@ async function start() {
     try {
         await loadTasks()
     } catch (error) {
-        showNotice("Could not load your tasks", error.message, true)
+        showNotice("loadFailed", error.key, true)
     }
 }
 
@@ -204,7 +296,7 @@ async function setDone(task, done, button) {
         await api("PUT", `/tasks/${task.id}`, { ...task, done })
         await loadTasks()
         vibrate("success")
-        if (done) showToast("Marked done", () => setDone(task, false))
+        if (done) showToast(t("markedDone"), () => setDone(task, false))
         else $("toast").hidden = true
     } catch (error) {
         render() // put the check mark back as it was
@@ -213,12 +305,12 @@ async function setDone(task, done, button) {
 }
 
 async function deleteTask(task, button) {
-    if (!(await askToConfirm("Delete this task? You cannot undo this."))) return
+    if (!(await askToConfirm(t("confirmDelete")))) return
     button.disabled = true
     try {
         await api("DELETE", `/tasks/${task.id}`)
         await loadTasks()
-        showToast("Task deleted")
+        showToast(t("deleted"))
     } catch (error) {
         button.disabled = false
         showToast(error.message)
@@ -227,14 +319,20 @@ async function deleteTask(task, button) {
 
 // ---------- Add and edit sheet ----------
 
-const pad = (number) => String(number).padStart(2, "0")
+// 09:00, or the next full hour if that has passed today.
+function defaultTime(date) {
+    const now = new Date()
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+    if (date !== today || now.getHours() < 9) return "09:00"
+    return now.getHours() === 23 ? "23:59" : `${pad(now.getHours() + 1)}:00`
+}
 
 function updateDateFields() {
     const hasDate = Boolean($("dueDate").value)
     $("dueTime").disabled = !hasDate
     $("remind").disabled = !hasDate
     $("remindHint").hidden = hasDate
-    if (hasDate && !$("dueTime").value) $("dueTime").value = "09:00"
+    if (hasDate && !$("dueTime").value) $("dueTime").value = defaultTime($("dueDate").value)
     if (!hasDate) {
         $("dueTime").value = ""
         $("remind").value = ""
@@ -250,8 +348,8 @@ function openSheet(task = null) {
     editing = task
     $("taskForm").reset()
     showFormError("")
-    $("sheetTitle").textContent = task ? "Edit task" : "Add task"
-    $("saveButton").textContent = task ? "Save changes" : "Add task"
+    $("sheetTitle").textContent = t(task ? "editTask" : "addTask")
+    $("saveButton").textContent = t(task ? "save" : "addTask")
 
     if (task) {
         $("title").value = task.title
@@ -289,7 +387,7 @@ $("taskForm").addEventListener("submit", (event) => {
     event.preventDefault()
     const title = $("title").value.trim()
     if (!title) {
-        showFormError("Enter a title", true)
+        showFormError(t("enterTitle"), true)
         $("title").focus()
         return
     }
@@ -297,11 +395,21 @@ $("taskForm").addEventListener("submit", (event) => {
 
     const date = $("dueDate").value
     const remind = $("remind").value
+    const dueAt = date ? Math.floor(new Date(`${date}T${$("dueTime").value || defaultTime(date)}`).getTime() / 1000) : null
+    // A half-typed date reads as empty, and would be lost without a word.
+    if ($("dueDate").validity.badInput || $("dueTime").validity.badInput || $("dueDate").validity.rangeOverflow || Number.isNaN(dueAt)) {
+        showFormError(t("wrongDate"))
+        return
+    }
+    if (date && remind !== "" && dueAt * 1000 <= Date.now() && dueAt !== editing?.due_at) {
+        showFormError(t("pastReminder"))
+        return
+    }
     const task = {
         title,
         description: $("description").value.trim() || null,
         priority: Number(document.querySelector("input[name=priority]:checked").value),
-        due_at: date ? Math.floor(new Date(`${date}T${$("dueTime").value || "09:00"}`).getTime() / 1000) : null,
+        due_at: dueAt,
         remind_before: date && remind !== "" ? Number(remind) : null,
         done: Boolean(editing?.done),
     }
@@ -322,22 +430,27 @@ $("dueDate").addEventListener("change", updateDateFields)
 $("addButton").addEventListener("click", () => openSheet())
 $("themeLight").addEventListener("click", () => chooseTheme("light"))
 $("themeDark").addEventListener("click", () => chooseTheme("dark"))
+$("language").addEventListener("change", () => chooseLanguage($("language").value))
 $("retry").addEventListener("click", start)
 
 // ---------- Start ----------
 
-applyTheme(savedTheme())
-if (inTelegram || isLocal) {
+applyTheme(readSetting("theme") === "dark" ? "dark" : "light")
+applyLanguage(firstLanguage())
+if (canUseApi) {
     if (inTelegram) {
         tg.ready()
         tg.expand()
+        // Scrolling down the list or the form must not close the app.
+        if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes()
         if (tg.isVersionAtLeast("6.1")) tg.BackButton.onClick(() => $("sheet").close())
     }
     start()
+    sendLanguage()
     // Show changes made from the bot, and move tasks that became overdue.
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden && !$("sheet").open) loadTasks().catch(() => {})
     })
 } else {
-    showNotice("Open this in Telegram", "Your tasks are linked to your Telegram account. Open the bot and press Tasks.")
+    showNotice("openInTelegram", "openInTelegramHint")
 }

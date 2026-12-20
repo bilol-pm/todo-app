@@ -16,6 +16,7 @@ from logic import (
     verify_init_data,
     webhook_secret,
 )
+from texts import BOT_TEXTS, pick_language
 
 TASK_COLUMNS = "id, title, description, priority, done, due_at, remind_before"
 MAX_OPEN_TASKS = 300
@@ -44,6 +45,8 @@ class Default(WorkerEntrypoint):
                 return await self.handle_bot_update(request)
             if path == "/api/tasks" or path.startswith("/api/tasks/"):
                 return await self.handle_tasks(request, path)
+            if path == "/api/language" and request.method == "PUT":
+                return await self.save_language(request)
             raise HttpError(404, "Not found")
         except HttpError as error:
             return Response.json({"error": error.message}, status=error.status)
@@ -155,6 +158,26 @@ class Default(WorkerEntrypoint):
         """1 if the deadline has already passed, so no reminder is needed."""
         return 1 if task["due_at"] is not None and task["due_at"] <= now else 0
 
+    # ---------- Language ----------
+
+    async def save_language(self, request):
+        user_id = self.require_user(request)
+        data = await self.read_json(request)
+        lang = data.get("lang") if isinstance(data, dict) else None
+        if not isinstance(lang, str) or lang not in BOT_TEXTS:
+            raise HttpError(422, "This language is not supported")
+        await self.query(
+            """INSERT INTO users (user_id, lang) VALUES (?1, ?2)
+            ON CONFLICT (user_id) DO UPDATE SET lang = ?2""",
+            user_id, lang,
+        )
+        return Response.json({"lang": lang})
+
+    async def bot_texts(self, person):
+        """Texts in the language chosen in the app, or else the one set in Telegram."""
+        rows = await self.query("SELECT lang FROM users WHERE user_id = ?", person["id"])
+        return BOT_TEXTS[pick_language(rows[0]["lang"] if rows else None, person.get("language_code"))]
+
     # ---------- Telegram bot ----------
 
     async def handle_bot_update(self, request):
@@ -166,11 +189,13 @@ class Default(WorkerEntrypoint):
         if "callback_query" in update:
             await self.finish_from_button(update["callback_query"])
         elif (update.get("message") or {}).get("chat", {}).get("type") == "private":
+            message = update["message"]
+            texts = await self.bot_texts(message.get("from") or message["chat"])
             await self.telegram("sendMessage", {
-                "chat_id": update["message"]["chat"]["id"],
-                "text": "Add your tasks in the app. I will message you here before they are due.",
+                "chat_id": message["chat"]["id"],
+                "text": texts["start"],
                 "reply_markup": {"inline_keyboard": [[{
-                    "text": "Open tasks",
+                    "text": texts["open"],
                     "web_app": {"url": f"https://{urlsplit(request.url).netloc}/"},
                 }]]},
             })
@@ -178,14 +203,15 @@ class Default(WorkerEntrypoint):
 
     async def finish_from_button(self, callback):
         action, _, task_id = (callback.get("data") or "").partition(":")
-        answer = "This task no longer exists"
+        texts = await self.bot_texts(callback["from"])
+        answer = texts["missing"]
         if action == "done" and task_id.isdigit():
             rows = await self.query(
                 "UPDATE tasks SET done = 1 WHERE id = ? AND user_id = ? RETURNING title",
                 int(task_id), callback["from"]["id"],
             )
             if rows:
-                answer = "Marked done"
+                answer = texts["marked_done"]
                 message = callback.get("message")
                 if message:
                     await self.telegram("editMessageText", {
@@ -202,19 +228,21 @@ class Default(WorkerEntrypoint):
     async def scheduled(self, controller, env, ctx):
         now = int(time.time())
         tasks = await self.query(
-            f"""SELECT id, user_id, title, description, due_at FROM tasks
+            f"""SELECT id, tasks.user_id, title, description, due_at, lang
+            FROM tasks LEFT JOIN users ON users.user_id = tasks.user_id
             WHERE done = 0 AND reminded = 0 AND remind_at IS NOT NULL
               AND remind_at <= ? AND remind_at > ?
             ORDER BY remind_at LIMIT {REMINDERS_PER_RUN}""",
             now + LOOK_AHEAD, now - DAY,
         )
         for task in tasks:
+            lang = pick_language(task["lang"])
             try:
                 status = await self.telegram("sendMessage", {
                     "chat_id": task["user_id"],
-                    "text": reminder_text(task, now),
+                    "text": reminder_text(task, now, lang),
                     "reply_markup": {"inline_keyboard": [[
-                        {"text": "Mark done", "callback_data": f"done:{task['id']}"},
+                        {"text": BOT_TEXTS[lang]["mark_done"], "callback_data": f"done:{task['id']}"},
                     ]]},
                 })
             except Exception as error:
